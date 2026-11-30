@@ -1397,7 +1397,7 @@ if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined"
 </script>
 <script>
 "use strict";
-const APP_VERSION = 100;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
+const APP_VERSION = 101;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
 // ฐานข้อมูล — วางไฟล์ไว้ที่ไหนก็ได้ในสองตำแหน่งนี้ อัปเดตเดือนใหม่แค่แทนที่ไฟล์
 const XLSX_CANDIDATES = ["data/TA100.xlsx", "TA100.xlsx"];
 // ไฟล์ผลคำนวณสำเร็จรูป — ถ้ามีและตรงกับไฟล์ Excel ปัจจุบัน จะโหลดแทน (เร็วกว่าราว 10 เท่า)
@@ -2001,7 +2001,7 @@ function computeRange(rm){
     const flt = String(t.fleet||"").trim().toUpperCase();
     const t0ta = flt === "T0TA", t000 = flt === "T000";
     let score = 0, qty = 0, cost = 0, gBase = 0, movePen = 0, qtyNew = 0, costG = 0;
-    let movedQ = 0, movedC = 0, repQ = 0, repC = 0, addedQ = 0, addedC = 0, nSpare = 0, gFull = 0;
+    let gShow = 0, gSkip = false, movedQ = 0, movedC = 0, repQ = 0, repC = 0, addedQ = 0, addedC = 0, nSpare = 0, gFull = 0;
     const repN = [];
     let gMissing = false, hit = false, zero = false;
     const zr = [], mpr = [], days = {}, rmk = {}, qd = {}, tdd = {}, repd = {};
@@ -2016,6 +2016,7 @@ function computeRange(rm){
       const gPick = isT012 ? Math.max(mv.gt || 0, mv.gb || 0) : (mv.gb || 0);
       const newFleet = k >= FLEET_RULE_FROM;
       const skipG = t000 && newFleet;                 // v98: T000 ไม่มีสิทธิ์การันตี ตั้งแต่ พ.ย. 2026
+      gShow += gPick; if (skipG) gSkip = true;
       if (newFleet) qtyNew += mv.q;
       if (!skipG){ gBase += gPick * (gRatio[k] || 1); gFull += gPick; costG += mv.c; }
       movePen += mv.mp || 0;
@@ -2049,7 +2050,7 @@ function computeRange(rm){
     trucks.push({
       truck:t.truck, division:t.division, dept:t.dept, sect:t.sect,
       plant_no:t.plant_no, plant:t.plant, cc:t.cc||"", vendor:t.vendor, vendor_id:t.vendor_id,
-      fleet:t.fleet, size:t.size, gt:t.gt, t0ta, g_month:+gFull.toFixed(2),
+      fleet:t.fleet, size:t.size, gt:t.gt, t0ta, g_month:+gFull.toFixed(2), g_show:+gShow.toFixed(2), g_skip:gSkip,
       acct:t.acct||"", acct_raw:t.acct_raw||"", spare,
       gt_ok: t.fleet === "T012" && t.gt_ym != null && t.gt_ym >= lastYM,
       g_missing: gMissing,
@@ -2890,7 +2891,7 @@ function vReward(root){
     if(x.fleet==="T012") f.title = x.gt_ok? `รถใหม่ GT ถึง ${fmtDMY(x.gt)} — ใช้ฐานการันตีที่มากกว่าระหว่างรถเก่ากับ T012`
                                           : `GT หมดอายุ ${fmtDMY(x.gt)} — ใช้เกณฑ์การันตีรถเก่า`;
     tr.appendChild(f);
-    const gm = el("td","n"+((x.spare||x.t0ta||(x.t000&&!x.g_month))?" neg":""), nf(x.g_month,2));
+    const gm = el("td","n"+((x.spare||x.t0ta||x.g_skip)?" neg":""), nf(x.g_skip && !x.g_month ? x.g_show : x.g_month,2));
     if(x.spare) gm.title = "รถเสริม — ไม่มีสิทธิ์ได้การันตี";
     else if(x.t0ta) gm.title = "FLEET_TYPE_NO = T0TA — ไม่มีสิทธิ์ได้การันตี";
     else if(x.t000) gm.title = "FLEET_TYPE_NO = T000 — ไม่มีสิทธิ์ได้การันตี ตั้งแต่งวด พ.ย. 2026";
@@ -3597,7 +3598,7 @@ function sheetSpec(){
       ...orgCols,
       {l:"รถบัญชี", t:"str", w:13, align:"center", f:x=>x.acct},
       {l:"FLEET_TYPE_NO", t:"str", w:14, align:"center", f:x=>x.fleet},
-      {l:"การันตี", t:"money", w:13, f:x=>x.g_month,
+      {l:"การันตี", t:"money", w:13, f:x=>(x.g_skip && !x.g_month ? x.g_show : x.g_month),
        note:x=>x.spare ? "รถเสริม — ไม่มีสิทธิ์ได้การันตี" : (x.t0ta ? "FLEET_TYPE_NO = T0TA — ไม่มีสิทธิ์ได้การันตี" : (x.t000 ? "FLEET_TYPE_NO = T000 — ไม่มีสิทธิ์ได้การันตี ตั้งแต่งวด พ.ย. 2026" : ""))},
       {l:"วันหมดอายุ GT", t:"str", w:14, align:"center", f:x=>fmtDMY(x.gt)},
       {l:"คะแนนรวม", t:"num2", w:11, f:x=>x.score},
