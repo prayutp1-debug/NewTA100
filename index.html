@@ -1397,7 +1397,7 @@ if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined"
 </script>
 <script>
 "use strict";
-const APP_VERSION = 99;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
+const APP_VERSION = 100;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
 // ฐานข้อมูล — วางไฟล์ไว้ที่ไหนก็ได้ในสองตำแหน่งนี้ อัปเดตเดือนใหม่แค่แทนที่ไฟล์
 const XLSX_CANDIDATES = ["data/TA100.xlsx", "TA100.xlsx"];
 // ไฟล์ผลคำนวณสำเร็จรูป — ถ้ามีและตรงกับไฟล์ Excel ปัจจุบัน จะโหลดแทน (เร็วกว่าราว 10 เท่า)
@@ -2462,9 +2462,10 @@ function vOverview(root){
     return z;
   };
   deptList.forEach(dp=>{
-    addD((dp.division ? dp.division + " · " : "") + (dp.dept || "(ไม่ระบุภาค)"), sumOf(dp.rows), "dept");
     dp.rows.slice().sort((x,y)=>(x.sect||"").localeCompare(y.sect||"","th",{numeric:true}))
       .forEach(o=>addD(o.sect || "(ไม่ระบุแผนก)", o, "sect"));
+    /* v100: แถวรวมของภาคอยู่ใต้รายแผนก */
+    addD((dp.division ? dp.division + "-" : "") + (dp.dept || "(ไม่ระบุภาค)"), sumOf(dp.rows), "dept");
   });
   addD("รวม", sumOf(sectRows), "total");
   tbD.appendChild(tbodyD);
@@ -3504,9 +3505,9 @@ function deptSheetSpec(fmtT){
   Object.values(byDept).sort((x,y)=>
     x.division.localeCompare(y.division,"th") || x.dept.localeCompare(y.dept,"th",{numeric:true}))
   .forEach(dp=>{
-    rows.push(Object.assign({kind:"dept", division:dp.division, dept:dp.dept||"(ไม่ระบุภาค)", sect:"รวมภาค"}, sumOf(dp.rows)));
     dp.rows.slice().sort((x,y)=>(x.sect||"").localeCompare(y.sect||"","th",{numeric:true}))
       .forEach(o=>rows.push(Object.assign({}, o, {kind:"sect", dept:dp.dept||"(ไม่ระบุภาค)", sect:o.sect||"(ไม่ระบุแผนก)"})));
+    rows.push(Object.assign({kind:"dept", division:dp.division, dept:dp.dept||"(ไม่ระบุภาค)", sect:"รวมภาค"}, sumOf(dp.rows)));   // v100: แถวรวมภาคอยู่ใต้รายแผนก
   });
   rows.push(Object.assign({kind:"total", division:"รวม", dept:"", sect:""}, sumOf(sectRows)));
   const hl = r=> r.kind==="dept" ? XC.total : (r.kind==="total" ? XC.total : null);
