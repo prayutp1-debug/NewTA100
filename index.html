@@ -1397,7 +1397,7 @@ if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined"
 </script>
 <script>
 "use strict";
-const APP_VERSION = 97;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
+const APP_VERSION = 99;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
 // ฐานข้อมูล — วางไฟล์ไว้ที่ไหนก็ได้ในสองตำแหน่งนี้ อัปเดตเดือนใหม่แค่แทนที่ไฟล์
 const XLSX_CANDIDATES = ["data/TA100.xlsx", "TA100.xlsx"];
 // ไฟล์ผลคำนวณสำเร็จรูป — ถ้ามีและตรงกับไฟล์ Excel ปัจจุบัน จะโหลดแทน (เร็วกว่าราว 10 เท่า)
@@ -1986,6 +1986,11 @@ function computeRange(rm){
   const gRatio = {};
   rm.forEach(m=>{ gRatio[m.key] = m.full_days ? m.work_days / m.full_days : 1; });
   const lastYM = rm.length ? rm[rm.length-1].year*12 + rm[rm.length-1].month : 0;
+  /* v98: เกณฑ์ FLEET_TYPE_NO ใหม่ ตั้งแต่งวด พ.ย. 2026 (ไม่คำนวณย้อนหลัง)
+       T000 — ได้ Incentive ตามกลุ่ม TA1–TA4 ไม่ได้การันตี และไม่ถูกหัก TA5/TA6 (แสดง 0)
+       T0TA — ไม่ได้ Incentive ไม่ได้การันตี และไม่ถูกหัก TA5/TA6 (แสดง 0)
+     งวดก่อน พ.ย. 2026: T000 = รถปกติ / T0TA ไม่ได้ Incentive+การันตี แต่ TA5/TA6 ยังถูกหัก */
+  const FLEET_RULE_FROM = "2026-11";
 
   const trucks = [], allow = {};
   const lastK = keys.length ? keys[keys.length-1] : "";
@@ -1993,7 +1998,9 @@ function computeRange(rm){
     const mi0 = t0.m[lastK];
     const t = (mi0 && mi0.i) ? Object.assign({}, t0, mi0.i) : t0;   // v84: ใช้สถานะ/โรงงาน/ผู้รับเหมาของเดือนที่เลือก
     if (!canSee(t)) continue;
-    let score = 0, qty = 0, cost = 0, gBase = 0, movePen = 0;
+    const flt = String(t.fleet||"").trim().toUpperCase();
+    const t0ta = flt === "T0TA", t000 = flt === "T000";
+    let score = 0, qty = 0, cost = 0, gBase = 0, movePen = 0, qtyNew = 0, costG = 0;
     let movedQ = 0, movedC = 0, repQ = 0, repC = 0, addedQ = 0, addedC = 0, nSpare = 0, gFull = 0;
     const repN = [];
     let gMissing = false, hit = false, zero = false;
@@ -2007,12 +2014,14 @@ function computeRange(rm){
       const isT012 = t.fleet === "T012" && t.gt_ym != null && t.gt_ym >= lastYM;
       // รถ T012 ใช้ฐานการันตีที่มากกว่า ระหว่างการันตีรถเก่ากับการันตี T012
       const gPick = isT012 ? Math.max(mv.gt || 0, mv.gb || 0) : (mv.gb || 0);
-      gBase += gPick * (gRatio[k] || 1);
-      gFull += gPick;
+      const newFleet = k >= FLEET_RULE_FROM;
+      const skipG = t000 && newFleet;                 // v98: T000 ไม่มีสิทธิ์การันตี ตั้งแต่ พ.ย. 2026
+      if (newFleet) qtyNew += mv.q;
+      if (!skipG){ gBase += gPick * (gRatio[k] || 1); gFull += gPick; costG += mv.c; }
       movePen += mv.mp || 0;
       movedQ += mv.q0 || 0; movedC += mv.c0 || 0; repQ += mv.rq || 0; repC += mv.rc || 0; if (mv.rn) repN.push(mv.rn); addedQ += mv.aq || 0; addedC += mv.ac || 0;
       if (mv.nsp) nSpare = mv.nsp;
-      if (mv.gm) gMissing = true;
+      if (mv.gm && !skipG) gMissing = true;
       if (mv.z){ zero = true; if (mv.zr) zr.push(mv.zr); }
       if (mv.mpr) mpr.push(mv.mpr);
     }
@@ -2024,14 +2033,18 @@ function computeRange(rm){
     // รถสำรอง: คิดคะแนนและหักเงินตามปกติ แต่ไม่มีสิทธิ์ได้รางวัลและการันตี
     //          และไม่ถูกหักอัตราติดลบของ TA 5 / TA 6
     const spare = !!t.spare;
-    const t0ta = String(t.fleet||"").trim().toUpperCase() === "T0TA";   // ไม่มีสิทธิ์ Incentive/การันตี แต่ TA5/TA6 ยังถูกหักบาท/คิว
     const gAmount = (spare || t0ta) ? 0 : +(gBase * tier.gpct/100).toFixed(2);
     const revenue = +cost.toFixed(2);
     // ถูกตัดสิทธิ์ = ไม่ได้รางวัลบวก แต่ถ้าอยู่กลุ่ม TA 5 / TA 6 ยังต้องโดนหักตามอัตราติดลบ
     const incRate = spare ? 0 : ((zero || t0ta) ? Math.min(0, tier.inc) : tier.inc);
-    if (t0ta && !zero){ zero = true; zr.push("FLEET_TYPE_NO = T0TA ไม่มีสิทธิ์รางวัล Incentive และการันตี"); }
-    const incentive = +(incRate * qty).toFixed(2);
-    const gTopup = +Math.max(0, gAmount - revenue).toFixed(2);
+    if (t0ta && !zero){ zero = true; zr.push("FLEET_TYPE_NO = T0TA ไม่มีสิทธิ์รางวัล Incentive และการันตี" + (qtyNew ? " (ตั้งแต่ พ.ย. 2026 ไม่หัก TA5/TA6 ด้วย)" : "")); }
+    // T0TA: งวดก่อน พ.ย. 2026 ยังหัก TA5/TA6 / ตั้งแต่ พ.ย. 2026 ไม่หัก (0)
+    const incQty = t0ta ? Math.max(0, qty - qtyNew) : qty;
+    // T000: ตั้งแต่ พ.ย. 2026 ได้ Incentive ตามกลุ่ม TA แต่ TA5/TA6 ไม่หัก (0) — งวดก่อนหน้ายังหักตามอัตรา
+    const incRateNew = t000 ? Math.max(0, incRate) : 0;
+    const incShown = (t0ta && incQty <= 0) ? 0 : (t000 && qtyNew >= qty ? incRateNew : incRate);
+    const incentive = +(incRate * incQty + (t000 ? incRateNew * qtyNew - incRate * qtyNew : 0)).toFixed(2);
+    const gTopup = +Math.max(0, gAmount - (t000 ? costG : revenue)).toFixed(2);
     const penalty = +movePen.toFixed(2);
     trucks.push({
       truck:t.truck, division:t.division, dept:t.dept, sect:t.sect,
@@ -2044,10 +2057,10 @@ function computeRange(rm){
       score, pct, rem_days:remDays, score_proj:+(score+remDays).toFixed(2), den_days:den, tier:tier.name,
       q_moved: movedQ, c_moved: movedC, q_rep: +repQ.toFixed(2), c_rep: +repC.toFixed(2), rep_note: repN.join(" · "), q_added: addedQ, c_added: addedC, n_spare: nSpare,
       qty:+qty.toFixed(2), revenue,
-      inc_rate:incRate, base_rate:tier.inc, incentive,
+      inc_rate:incShown, base_rate:tier.inc, incentive,
       zero, zreason: zr.join(" / "),
       g_base:(spare||t0ta) ? 0 : +gBase.toFixed(2), g_full:(spare||t0ta) ? 0 : +gFull.toFixed(2),
-      g_pct:(spare||t0ta) ? 0 : tier.gpct, g_amount:gAmount, g_topup:gTopup,
+      g_pct:(spare||t0ta||(t000 && gBase===0)) ? 0 : tier.gpct, g_amount:gAmount, g_topup:gTopup, t000,
       penalty, penalty_note: mpr.join(" | "),
       net:+(incentive + gTopup - penalty).toFixed(2)
     });
@@ -2876,9 +2889,10 @@ function vReward(root){
     if(x.fleet==="T012") f.title = x.gt_ok? `รถใหม่ GT ถึง ${fmtDMY(x.gt)} — ใช้ฐานการันตีที่มากกว่าระหว่างรถเก่ากับ T012`
                                           : `GT หมดอายุ ${fmtDMY(x.gt)} — ใช้เกณฑ์การันตีรถเก่า`;
     tr.appendChild(f);
-    const gm = el("td","n"+((x.spare||x.t0ta)?" neg":""), nf(x.g_month,2));
+    const gm = el("td","n"+((x.spare||x.t0ta||(x.t000&&!x.g_month))?" neg":""), nf(x.g_month,2));
     if(x.spare) gm.title = "รถเสริม — ไม่มีสิทธิ์ได้การันตี";
     else if(x.t0ta) gm.title = "FLEET_TYPE_NO = T0TA — ไม่มีสิทธิ์ได้การันตี";
+    else if(x.t000) gm.title = "FLEET_TYPE_NO = T000 — ไม่มีสิทธิ์ได้การันตี ตั้งแต่งวด พ.ย. 2026";
     else if(x.g_missing) gm.title = "ไม่พบโรงงานนี้ในชีตการันตี";
     tr.appendChild(gm);
     tr.appendChild(el("td","n",nf(x.score)));
@@ -3326,6 +3340,12 @@ function vRules(root){
           คิดคะแนนวันทำงานและการหักเงินทุกหัวข้อเหมือนรถจดทะเบียน
           แต่<b>ไม่มีสิทธิ์ได้เงินรางวัลและการันตี</b>แม้จะได้ TA 1–TA 3
           และไม่ถูกหักอัตราติดลบของ TA 5 / TA 6</li>
+      <li><b>FLEET_TYPE_NO (ตั้งแต่งวด พ.ย. 2026 — ไม่คำนวณย้อนหลัง)</b>
+        <ul style="margin:4px 0 0 18px">
+          <li><b>T000</b> — ได้ Incentive บาท/คิวตามกลุ่ม TA (TA 1 +6, TA 2 +4, TA 3 +2, TA 4 0) แต่<b>ไม่ได้การันตี</b> และ<b>ไม่ถูกหัก</b> TA 5 / TA 6 (แสดงอัตราเป็น 0)</li>
+          <li><b>T0TA</b> — <b>ไม่ได้ Incentive</b> และ<b>ไม่ได้การันตี</b> และ<b>ไม่ถูกหัก</b> TA 5 / TA 6 (แสดงอัตราเป็น 0)</li>
+          <li>งวดก่อน พ.ย. 2026: T000 คิดเหมือนรถปกติ (ได้การันตี) / T0TA ไม่ได้ Incentive และการันตี แต่ TA 5 / TA 6 ยังถูกหักตามอัตรา</li>
+        </ul></li>
     </ul>
 
     <p style="margin:14px 0 0"><b>การโยกรถข้ามโรงงาน</b></p>
@@ -3577,7 +3597,7 @@ function sheetSpec(){
       {l:"รถบัญชี", t:"str", w:13, align:"center", f:x=>x.acct},
       {l:"FLEET_TYPE_NO", t:"str", w:14, align:"center", f:x=>x.fleet},
       {l:"การันตี", t:"money", w:13, f:x=>x.g_month,
-       note:x=>x.spare ? "รถเสริม — ไม่มีสิทธิ์ได้การันตี" : (x.t0ta ? "FLEET_TYPE_NO = T0TA — ไม่มีสิทธิ์ได้การันตี" : "")},
+       note:x=>x.spare ? "รถเสริม — ไม่มีสิทธิ์ได้การันตี" : (x.t0ta ? "FLEET_TYPE_NO = T0TA — ไม่มีสิทธิ์ได้การันตี" : (x.t000 ? "FLEET_TYPE_NO = T000 — ไม่มีสิทธิ์ได้การันตี ตั้งแต่งวด พ.ย. 2026" : ""))},
       {l:"วันหมดอายุ GT", t:"str", w:14, align:"center", f:x=>fmtDMY(x.gt)},
       {l:"คะแนนรวม", t:"num2", w:11, f:x=>x.score},
       {l:"คิวรวม", t:"num2", w:11, f:x=>qShown(x), red:x=>isShared(x),
