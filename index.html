@@ -1399,7 +1399,7 @@ if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined"
 </script>
 <script>
 "use strict";
-const APP_VERSION = 104;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
+const APP_VERSION = 105;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
 // ฐานข้อมูล — วางไฟล์ไว้ที่ไหนก็ได้ในสองตำแหน่งนี้ อัปเดตเดือนใหม่แค่แทนที่ไฟล์
 const XLSX_CANDIDATES = ["data/TA100.xlsx", "TA100.xlsx"];
 // ไฟล์ผลคำนวณสำเร็จรูป — ถ้ามีและตรงกับไฟล์ Excel ปัจจุบัน จะโหลดแทน (เร็วกว่าราว 10 เท่า)
@@ -2030,7 +2030,7 @@ function computeRange(rm){
     if (!canSee(t)) continue;
     const flt = String(t.fleet||"").trim().toUpperCase();
     const t0ta = flt === "T0TA", t000 = flt === "T000";
-    let score = 0, qty = 0, cost = 0, tOwn = 0, tAdd = 0, tMoved = 0, nMon = 0, gBase = 0, movePen = 0, qtyNew = 0, costG = 0;
+    let score = 0, qty = 0, cost = 0, tRep = 0, tOwn = 0, tAdd = 0, tMoved = 0, nMon = 0, gBase = 0, movePen = 0, qtyNew = 0, costG = 0;
     let gShow = 0, gSkip = false, movedQ = 0, movedC = 0, repQ = 0, repC = 0, addedQ = 0, addedC = 0, nSpare = 0, gFull = 0;
     const repN = [];
     let gMissing = false, hit = false, zero = false;
@@ -2047,6 +2047,7 @@ function computeRange(rm){
       const newFleet = k >= FLEET_RULE_FROM;
       const skipG = t000 && newFleet;                 // v98: T000 ไม่มีสิทธิ์การันตี ตั้งแต่ พ.ย. 2026
       gShow += gPick; if (skipG) gSkip = true;
+      for (const d in (mv.r||{})){ const re = /วิ่งแทน : [\d.]+ คิว \/ ([\d.]+) เที่ยว/g; let mm; while ((mm = re.exec(mv.r[d]))) tRep += +mm[1]; }
       { const ts = tripShare(k)[t.truck]; nMon++;
         if (ts){ if (ts.moved){ tMoved += ts.own; } else { tOwn += ts.own; tAdd += ts.add; } } }
       if (newFleet) qtyNew += mv.q;
@@ -2087,7 +2088,7 @@ function computeRange(rm){
     const splitGap = sp ? Math.max(0, splitThr - trip) : 0;
     const splitG = (sp && gTopup > 0) ? +Math.min(gTopup, splitGap * SPLIT_G_RATE).toFixed(2) : 0;
     trucks.push({
-      trip, trip_moved:+tMoved.toFixed(2), trip_add:+tAdd.toFixed(2),
+      trip, trip_rep:+tRep.toFixed(2), trip_moved:+tMoved.toFixed(2), trip_add:+tAdd.toFixed(2),
       split_inc:splitInc, split_thr:splitThr, split_gap:+splitGap.toFixed(2), split_g:splitG, split_net:+(splitInc+splitG).toFixed(2),
       truck:t.truck, division:t.division, dept:t.dept, sect:t.sect,
       plant_no:t.plant_no, plant:t.plant, cc:t.cc||"", vendor:t.vendor, vendor_id:t.vendor_id,
@@ -2892,7 +2893,10 @@ const tShown = x=> (x.trip_moved > 0 && !x.trip) ? x.trip_moved : x.trip;
 const tIsMoved = x=> x.trip_moved > 0 && !x.trip;
 function tripNote(x){
   if (tIsMoved(x)) return "รถเสริม — เที่ยวนี้ถูกนำไปเฉลี่ยให้รถจดทะเบียนในโรงงาน/ผู้รับเหมาเดียวกันแล้ว (ไม่นับซ้ำ)";
-  return "เที่ยววิ่งเอง (รวมรถที่มาแทน) " + nf(+(x.trip - x.trip_add).toFixed(2),2) + (x.trip_add ? "\nเฉลี่ยจากรถเสริม " + nf(x.trip_add,2) : "");
+  if (!(x.trip_rep > 0) && !(x.trip_add > 0)) return "";
+  return "เที่ยววิ่งเอง " + nf(+(x.trip - x.trip_add - x.trip_rep).toFixed(2),2) +
+         "\nเที่ยวรถแทน " + nf(x.trip_rep,2) + "\nเที่ยวรถเสริม (เฉลี่ย) " + nf(x.trip_add,2) +
+         "\nรวม " + nf(x.trip,2) + " เที่ยว";
 }
 function vReward(root){
   const SPL = TAB === "split", RK = SPL ? "split" : "reward";
@@ -3670,7 +3674,7 @@ function sheetSpec(){
       {l:"คะแนนรวม", t:"num2", w:11, f:x=>x.score},
       {l:"คิวรวม", t:"num2", w:11, f:x=>qShown(x), red:x=>isShared(x),
        note:x=>shareNote(x)},
-      {l:"เที่ยวรวม", t:"num2", w:11, f:x=>tShown(x), red:x=>tIsMoved(x), note:x=>tripNote(x)},
+      {l:"เที่ยวรวม", t:"num2", w:11, f:x=>tShown(x), red:x=>tIsMoved(x), note:x=>tIsMoved(x) ? "" : tripNote(x)},
       {l:"รายได้ค่าขนส่ง", t:"money", w:15, f:x=>cShown(x), red:x=>isShared(x),
        note:x=>shareNote(x)},
       {l:"%TA", t:"pct", w:9, f:x=>x.pct},
