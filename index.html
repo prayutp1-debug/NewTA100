@@ -1397,7 +1397,7 @@ if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined"
 </script>
 <script>
 "use strict";
-const APP_VERSION = 102;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
+const APP_VERSION = 103;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
 // ฐานข้อมูล — วางไฟล์ไว้ที่ไหนก็ได้ในสองตำแหน่งนี้ อัปเดตเดือนใหม่แค่แทนที่ไฟล์
 const XLSX_CANDIDATES = ["data/TA100.xlsx", "TA100.xlsx"];
 // ไฟล์ผลคำนวณสำเร็จรูป — ถ้ามีและตรงกับไฟล์ Excel ปัจจุบัน จะโหลดแทน (เร็วกว่าราว 10 เท่า)
@@ -2923,6 +2923,7 @@ function vReward(root){
   const tb = el("table"); const hr = el("tr");
   cols.forEach(([k,l,a],i)=>{
     const th = headSort(el("th",a==="n"?"n":a==="c"?"c":"",l),RK,k);
+    if(k.indexOf("split_")===0) th.style.background = "#166534";
     if(i===0) th.className += " sticky-l";
     hr.appendChild(th);
   });
@@ -3683,9 +3684,9 @@ function sheetSpec(){
       {l:"รายละเอียดที่ถูกหัก", t:"str", w:46, f:x=>x.penalty_note||""},
       {l:"รางวัลสุทธิ", t:"money", w:15, f:x=>x.net, bold:true},
       ...(SPLX ? [
-        {l:"แบ่ง Incentive", t:"money", w:14, f:x=>x.split_inc},
-        {l:"แบ่งการันตี", t:"money", w:14, f:x=>x.split_g},
-        {l:"รวมแบ่งสุทธิ", t:"money", w:15, f:x=>x.split_net, bold:true}] : []),
+        {l:"แบ่ง Incentive", hgreen:1, t:"money", w:14, f:x=>x.split_inc},
+        {l:"แบ่งการันตี", hgreen:1, t:"money", w:14, f:x=>x.split_g},
+        {l:"รวมแบ่งสุทธิ", hgreen:1, t:"money", w:15, f:x=>x.split_net, bold:true}] : []),
       {l:"เหตุที่ตัดเงินรางวัล", t:"str", w:34, f:x=>x.zreason||""}
     ]};
   }
@@ -3796,7 +3797,7 @@ function exportXLSX(){
       }
 
       C.forEach((col,ci)=> put(TOP, ci,
-        xCell(col.l, "str", {fill:XC.band, color:XC.white, bold:true, align:"center"})));
+        xCell(col.l, "str", {fill:(col.hgreen ? "FF166534" : XC.band), color:XC.white, bold:true, align:"center"})));
 
       spec.rows.forEach((row,ri)=>{
         C.forEach((col,ci)=>{
