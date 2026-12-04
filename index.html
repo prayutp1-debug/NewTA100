@@ -1399,7 +1399,7 @@ if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined"
 </script>
 <script>
 "use strict";
-const APP_VERSION = 105;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
+const APP_VERSION = 106;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
 // ฐานข้อมูล — วางไฟล์ไว้ที่ไหนก็ได้ในสองตำแหน่งนี้ อัปเดตเดือนใหม่แค่แทนที่ไฟล์
 const XLSX_CANDIDATES = ["data/TA100.xlsx", "TA100.xlsx"];
 // ไฟล์ผลคำนวณสำเร็จรูป — ถ้ามีและตรงกับไฟล์ Excel ปัจจุบัน จะโหลดแทน (เร็วกว่าราว 10 เท่า)
@@ -1663,7 +1663,7 @@ async function load(opts){
 }
 
 const TABS = [
-  ["overview","ภาพรวม"],["summary","สรุปโครงการ"],["summaryPlant","สรุปโครงการ-รายโรงงาน"],["score","คะแนนรายวัน"],["scoreDay","คะแนนวันทำงาน"],["reward","คำนวณรางวัล"],["split","การแบ่งเงินรางวัล"],
+  ["overview","ภาพรวม"],["summary","สรุปโครงการ"],["summaryPlant","สรุปโครงการ-รายโรงงาน"],["score","คะแนนรายวัน"],["scoreDay","คะแนนวันทำงาน"],["reward","คำนวณรางวัล"],["split","แนะนำจัดสรรให้ จบส."],
   ["fine","หักเงิน จบส."],["detail","รายละเอียด Punch"],["rules","เกณฑ์คะแนน"],["jbs","ข้อมูล จบส."]
 ];
 
@@ -2816,7 +2816,7 @@ function vScore(root){
     der.months.forEach(m=>{
       const th = el("th","c",m.label); th.colSpan = shownDays(m); hr0.appendChild(th);
     });
-    hr0.appendChild(el("th")); hr0.appendChild(el("th")); hr0.appendChild(el("th"));
+    hr0.appendChild(el("th")); hr0.appendChild(el("th")); hr0.appendChild(el("th")); hr0.appendChild(el("th")); hr0.appendChild(el("th"));
     thead.appendChild(hr0);
   }
   const hr = el("tr");
@@ -2827,6 +2827,8 @@ function vScore(root){
   hr.appendChild(headSort(el("th","n","รวม"),TB,"score"));
   hr.appendChild(headSort(el("th","n","%TA"),TB,"pct"));
   hr.appendChild(headSort(el("th","c","กลุ่ม"),TB,"tier"));
+  hr.appendChild(headSort(el("th","n","คิวรวม"),TB,"qty"));
+  hr.appendChild(headSort(el("th","n","เที่ยวรวม"),TB,"trip"));
   thead.appendChild(hr); tb.appendChild(thead);
   if (multi) tb.classList.add("two-head");
 
@@ -2859,6 +2861,8 @@ function vScore(root){
     tr.appendChild(el("td","n",nf(x.score)));
     tr.appendChild(el("td","n",nf(x.pct,1)+"%"));
     const tt = el("td","c"); tt.innerHTML = tierTag(x.tier); tr.appendChild(tt);
+    const tq2 = el("td","n"+(isShared(x)?" neg":""), nf(qShown(x),2)); const smsg2 = shareNote(x); if (smsg2) tq2.title = smsg2; tr.appendChild(tq2);
+    const tt2 = el("td","n"+(tIsMoved(x)?" neg":""), nf(tShown(x),2)); tt2.title = tripNote(x); tr.appendChild(tt2);
     tbody.appendChild(tr);
   });
   tb.appendChild(tbody);
@@ -2908,9 +2912,9 @@ function vReward(root){
     `เดือนที่ข้อมูลยังไม่ครบ ฐานการันตีจะถูกทอนตามสัดส่วนวันที่มีข้อมูล ÷ วันทำงานเต็มเดือน · `+
     `หักไม่โยก/ย้ายโรงงาน = 1,000 บาทต่อครั้ง · รถเสริมไม่มีสิทธิ์ได้เงินรางวัลและการันตี`));
   if (SPL) root.appendChild(hintBox(
-    "การแบ่งเงินรางวัล (เฉพาะ TA 1–3) · เกณฑ์เที่ยว TA1 = 80 · TA2 = 75 · TA3 = 70 เที่ยว · "+
-    "แบ่ง Incentive = TA1 × 3 · TA2 × 2 · TA3 × 1 บาท × คิวรวม · "+
-    "แบ่งการันตี = (เกณฑ์เที่ยว − เที่ยวรวม) × 100 บาท แต่ไม่เกินส่วนต่างการันตีที่รถได้ (ไม่มีส่วนต่างการันตี = ไม่แบ่ง) · "+
+    "แนะนำจัดสรรให้ จบส. (เฉพาะ TA 1–3) · เกณฑ์เที่ยว TA1 = 80 · TA2 = 75 · TA3 = 70 เที่ยว · "+
+    "แนะนำ Incentive จบส. = TA1 × 3 · TA2 × 2 · TA3 × 1 บาท × คิวรวม · "+
+    "แนะนำ การันตี จบส. = (เกณฑ์เที่ยว − เที่ยวรวม) × 100 บาท แต่ไม่เกินส่วนต่างการันตีที่รถได้ (ไม่มีส่วนต่างการันตี = ไม่แบ่ง) · "+
     "เที่ยวรวม = เที่ยววิ่งเอง + รถที่มาแทน + เฉลี่ยจากรถเสริม"));
   const list = sortBy(trucks(), SORT[RK]);
   if(!list.length){ root.appendChild(el("div","empty",emptyMsg("รถ"))); return; }
@@ -2925,7 +2929,7 @@ function vReward(root){
     ["g_amount","ยอดการันตี","n"],["g_topup","ส่วนต่างการันตี","n"],
     ["penalty","หักไม่โยก/ย้ายโรงงาน","n"],["net","รางวัลสุทธิ","n"]
   ];
-  if (SPL) cols.push(["split_inc","แบ่ง Incentive","n"],["split_g","แบ่งการันตี","n"],["split_net","รวมแบ่งสุทธิ","n"]);
+  if (SPL) cols.push(["split_inc","แนะนำ Incentive จบส.","n"],["split_g","แนะนำ การันตี จบส.","n"],["split_net","รวมแนะนำเพิ่ม","n"]);
   const tb = el("table"); const hr = el("tr");
   cols.forEach(([k,l,a],i)=>{
     const th = headSort(el("th",a==="n"?"n":a==="c"?"c":"",l),RK,k);
@@ -3012,7 +3016,7 @@ function vReward(root){
   tbody.appendChild(tr);
   tb.appendChild(tbody);
 
-  root.appendChild(panel(SPL ? "การแบ่งเงินรางวัลรายคัน" : "การคำนวณรางวัลรายคัน",
+  root.appendChild(panel(SPL ? "แนะนำจัดสรรให้ จบส. รายคัน" : "การคำนวณรางวัลรายคัน",
     `${n0(list.length)} คัน · ${rangeLabel()}`, tb, pager(RK,list.length,PER[RK])));
 }
 
@@ -3634,7 +3638,9 @@ function sheetSpec(){
         }})),
       {l:"คะแนนรวม", t:"num2", w:11, f:x=>x.score},
       {l:"%TA", t:"pct", w:9, f:x=>x.pct},
-      {l:"กลุ่ม TA", t:"str", w:9, align:"center", f:x=>x.tier, tier:true}
+      {l:"กลุ่ม TA", t:"str", w:9, align:"center", f:x=>x.tier, tier:true},
+      {l:"คิวรวม", t:"num2", w:11, f:x=>qShown(x), red:x=>isShared(x), note:x=>shareNote(x)},
+      {l:"เที่ยวรวม", t:"num2", w:11, f:x=>tShown(x), red:x=>tIsMoved(x), note:x=>tIsMoved(x) ? "" : tripNote(x)}
     ]};
   }
   if (TAB === "score" || TAB === "overview"){
@@ -3658,12 +3664,14 @@ function sheetSpec(){
         }})),
       {l:"คะแนนรวม", t:"num2", w:11, f:x=>x.score},
       {l:"%TA", t:"pct", w:9, f:x=>x.pct},
-      {l:"กลุ่ม TA", t:"str", w:9, align:"center", f:x=>x.tier, tier:true}
+      {l:"กลุ่ม TA", t:"str", w:9, align:"center", f:x=>x.tier, tier:true},
+      {l:"คิวรวม", t:"num2", w:11, f:x=>qShown(x), red:x=>isShared(x), note:x=>shareNote(x)},
+      {l:"เที่ยวรวม", t:"num2", w:11, f:x=>tShown(x), red:x=>tIsMoved(x), note:x=>tIsMoved(x) ? "" : tripNote(x)}
     ]};
   }
   if (TAB === "reward" || TAB === "split"){
     const SPLX = TAB === "split";
-    return {name:SPLX ? "การแบ่งเงินรางวัล" : "คำนวณรางวัล", rows:sortBy(trucks(), SORT[TAB]), freeze:1, cols:[
+    return {name:SPLX ? "แนะนำจัดสรรให้ จบส." : "คำนวณรางวัล", rows:sortBy(trucks(), SORT[TAB]), freeze:1, cols:[
       {l:"เบอร์รถ", t:"text", w:10, f:x=>x.truck},
       ...orgCols,
       {l:"รถบัญชี", t:"str", w:13, align:"center", f:x=>x.acct},
@@ -3690,9 +3698,9 @@ function sheetSpec(){
       {l:"รายละเอียดที่ถูกหัก", t:"str", w:46, f:x=>x.penalty_note||""},
       {l:"รางวัลสุทธิ", t:"money", w:15, f:x=>x.net, bold:true},
       ...(SPLX ? [
-        {l:"แบ่ง Incentive", hgreen:1, t:"money", w:14, f:x=>x.split_inc},
-        {l:"แบ่งการันตี", hgreen:1, t:"money", w:14, f:x=>x.split_g},
-        {l:"รวมแบ่งสุทธิ", hgreen:1, t:"money", w:15, f:x=>x.split_net, bold:true}] : []),
+        {l:"แนะนำ Incentive จบส.", hgreen:1, t:"money", w:14, f:x=>x.split_inc},
+        {l:"แนะนำ การันตี จบส.", hgreen:1, t:"money", w:14, f:x=>x.split_g},
+        {l:"รวมแนะนำเพิ่ม", hgreen:1, t:"money", w:15, f:x=>x.split_net, bold:true}] : []),
       {l:"เหตุที่ตัดเงินรางวัล", t:"str", w:34, f:x=>x.zreason||""}
     ]};
   }
