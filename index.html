@@ -1399,7 +1399,7 @@ if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined"
 </script>
 <script>
 "use strict";
-const APP_VERSION = 106;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
+const APP_VERSION = 107;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
 // ฐานข้อมูล — วางไฟล์ไว้ที่ไหนก็ได้ในสองตำแหน่งนี้ อัปเดตเดือนใหม่แค่แทนที่ไฟล์
 const XLSX_CANDIDATES = ["data/TA100.xlsx", "TA100.xlsx"];
 // ไฟล์ผลคำนวณสำเร็จรูป — ถ้ามีและตรงกับไฟล์ Excel ปัจจุบัน จะโหลดแทน (เร็วกว่าราว 10 เท่า)
@@ -3251,13 +3251,13 @@ function jbsResult(out, code){
     /* %TA รายคันของเดือนนั้น (คันที่ จบส. คนนี้ขับ) */
     const trucks = [...new Set(rs.map(r=>r[I.truck]))];
     const t2 = el("table");
-    t2.innerHTML = '<thead><tr><th>เบอร์รถ</th><th class="n">คะแนนรวม</th><th class="n">วันทำงานทั้งเดือน</th><th class="n">%TA</th><th class="c">กลุ่ม TA</th></tr></thead>';
+    t2.innerHTML = '<thead><tr><th>เบอร์รถ</th><th class="n">คิวรวม</th><th class="n">เที่ยวรวม</th><th class="n">คะแนนรวม</th><th class="n">วันทำงานทั้งเดือน</th><th class="n">%TA</th><th class="c">กลุ่ม TA</th></tr></thead>';
     const b2 = el("tbody");
     trucks.forEach(n=>{
       const t = T[n], tr = el("tr");
       tr.innerHTML = t
-        ? `<td class="truck">${esc(n)}</td><td class="n">${nf(t.score,2)}</td><td class="n">${nf(t.den_days,0)}</td><td class="n"><b>${nf(t.pct,2)}%</b></td><td class="c">${tierTag(t.tier)}</td>`
-        : `<td class="truck">${esc(n)}</td><td colspan="4">ไม่มีข้อมูลคะแนนของรถคันนี้</td>`;
+        ? `<td class="truck">${esc(n)}</td><td class="n">${nf(qShown(t),2)}</td><td class="n">${nf(tShown(t),2)}</td><td class="n">${nf(t.score,2)}</td><td class="n">${nf(t.den_days,0)}</td><td class="n"><b>${nf(t.pct,2)}%</b></td><td class="c">${tierTag(t.tier)}</td>`
+        : `<td class="truck">${esc(n)}</td><td colspan="6">ไม่มีข้อมูลคะแนนของรถคันนี้</td>`;
       b2.appendChild(tr);
     });
     t2.appendChild(b2);
