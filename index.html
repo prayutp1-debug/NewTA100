@@ -1400,7 +1400,7 @@ if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined"
 </script>
 <script>
 "use strict";
-const APP_VERSION = 111;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
+const APP_VERSION = 112;   // เพิ่มเลขนี้เมื่อแก้เกณฑ์ เพื่อล้างผลคำนวณเก่าที่จำไว้
 // ฐานข้อมูล — วางไฟล์ไว้ที่ไหนก็ได้ในสองตำแหน่งนี้ อัปเดตเดือนใหม่แค่แทนที่ไฟล์
 const XLSX_CANDIDATES = ["data/TA100.xlsx", "TA100.xlsx"];
 // ไฟล์ผลคำนวณสำเร็จรูป — ถ้ามีและตรงกับไฟล์ Excel ปัจจุบัน จะโหลดแทน (เร็วกว่าราว 10 เท่า)
@@ -2032,7 +2032,7 @@ function computeRange(rm){
     if (!canSee(t)) continue;
     const flt = String(t.fleet||"").trim().toUpperCase();
     const t0ta = flt === "T0TA", t000 = flt === "T000";
-    let score = 0, qty = 0, cost = 0, tRep = 0, qRepN = 0, cRepN = 0, cRepOld = false, tOwn = 0, tAdd = 0, tMoved = 0, nMon = 0, gBase = 0, movePen = 0, qtyNew = 0, costG = 0;
+    let score = 0, qty = 0, cost = 0, tRep = 0, qRepN = 0, cRepN = 0, cRepOld = false, cRepEst = false, tOwn = 0, tAdd = 0, tMoved = 0, nMon = 0, gBase = 0, movePen = 0, qtyNew = 0, costG = 0;
     let gShow = 0, gSkip = false, movedQ = 0, movedC = 0, repQ = 0, repC = 0, addedQ = 0, addedC = 0, nSpare = 0, gFull = 0;
     const repN = [];
     let gMissing = false, hit = false, zero = false;
@@ -2054,6 +2054,9 @@ function computeRange(rm){
         const bq = {}, re2 = /รถสำรอง (\S+) วิ่งแทน : ([\d.]+) คิว/g; let m2;
         for (const d in (mv.r||{})) while ((m2 = re2.exec(mv.r[d]))) bq[m2[1]] = (bq[m2[1]]||0) + +m2[2];
         if (mv.cr != null) cRepN += mv.cr;                   // เอนจิน ≥ 59 (งวด พ.ย.2026 เป็นต้นไป): รายได้รถแทนตรงตามวัน/เบอร์รถ
+        else if (k >= FLEET_RULE_FROM){                       // พ.ย.2026+ แต่ไฟล์สร้างจากเอนจินเก่า: ประมาณตามสัดส่วนคิวจนกว่าจะสร้างไฟล์ใหม่
+          for (const sp in bq){ const st = tByName()[sp], sm = st && st.m[k];
+            if (sm && sm.rq > 0){ cRepN += (sm.rc||0) * bq[sp] / sm.rq; if (bq[sp] < sm.rq - 0.05) cRepEst = true; } } }
         else cRepOld = true; }                                // เดือนเก่า (ส.ค.–ต.ค.) ไม่แก้ย้อนหลัง — ไม่แยกรายได้รถแทน
       { const ts = tripShare(k)[t.truck]; nMon++;
         if (ts){ if (ts.moved){ tMoved += ts.own; } else { tOwn += ts.own; tAdd += ts.add; } } }
@@ -2095,7 +2098,7 @@ function computeRange(rm){
     const splitGap = sp ? Math.max(0, splitThr - trip) : 0;
     const splitG = (sp && gTopup > 0) ? +Math.min(gTopup, splitGap * SPLIT_G_RATE).toFixed(2) : 0;
     trucks.push({
-      trip, c_repn:+cRepN.toFixed(2), c_rep_old:cRepOld, trip_rep:+tRep.toFixed(2), q_repn:+qRepN.toFixed(2), trip_moved:+tMoved.toFixed(2), trip_add:+tAdd.toFixed(2),
+      trip, c_repn:+cRepN.toFixed(2), c_rep_old:cRepOld, c_rep_est:cRepEst, trip_rep:+tRep.toFixed(2), q_repn:+qRepN.toFixed(2), trip_moved:+tMoved.toFixed(2), trip_add:+tAdd.toFixed(2),
       split_inc:splitInc, split_thr:splitThr, split_gap:+splitGap.toFixed(2), split_g:splitG, split_net:+(splitInc+splitG).toFixed(2),
       truck:t.truck, division:t.division, dept:t.dept, sect:t.sect,
       plant_no:t.plant_no, plant:t.plant, cc:t.cc||"", vendor:t.vendor, vendor_id:t.vendor_id,
@@ -2905,15 +2908,14 @@ function qtyNote(x){
   if (!(x.q_repn > 0) && !(x.q_added > 0)) return "";
   return "คิววิ่งเอง " + nf(+(x.qty - x.q_added - x.q_repn).toFixed(2),2) +
          "\nคิวรถแทน " + nf(x.q_repn,2) + "\nคิวรถเสริม/รถสำรอง (เฉลี่ย) " + nf(x.q_added||0,2) +
-         "\nรวม " + nf(x.qty,2) + " คิว" +
-         (x.c_added ? "\n(รายได้ค่าขนส่งที่เฉลี่ยจากรถเสริม/รถสำรอง " + nf(x.c_added,2) + " บาท)" : "");
+         "\nรวม " + nf(x.qty,2) + " คิว";
 }
 function revNote(x){
   if (isShared(x)) return shareNote(x);
   if (x.c_rep_old) return x.q_added ? `รวมคิวที่เฉลี่ยจากรถเสริม/รถสำรอง ${nf(x.q_added)} คิว / ${nf(x.c_added)} บาท` : "";
   if (!(x.c_repn > 0) && !(x.c_added > 0)) return "";
   return "รายได้วิ่งเอง " + nf(+(x.revenue - x.c_added - x.c_repn).toFixed(2),2) +
-         "\nรายได้รถแทน " + nf(x.c_repn,2) + "" +
+         "\nรายได้รถแทน " + nf(x.c_repn,2) + (x.c_rep_est ? " (ประมาณ — รถสำรองวิ่งแทนหลายคัน; ยอดจริงเมื่อสร้างไฟล์ข้อมูลใหม่)" : "") +
          "\nรายได้รถเสริม/รถสำรอง (เฉลี่ย) " + nf(x.c_added||0,2) +
          "\nรวม " + nf(x.revenue,2) + " บาท";
 }
